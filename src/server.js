@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createStore, ValidationError } from './notes.js'
 
-const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
+const SRC = path.dirname(fileURLToPath(import.meta.url))
+const PUBLIC = path.join(SRC, '..', 'public')
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' }
 
 const json = (res, code, body) => {
@@ -38,6 +39,11 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         return json(res, 200, { exportedAt: new Date().toISOString(), notes: store.list() })
       }
       if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Нет такого адреса' })
+      // Общий модуль правил страница грузит как /notes.js — так же, как из dist/ на стенде.
+      if (url.pathname === '/notes.js') {
+        res.writeHead(200, { 'content-type': TYPES['.js'] })
+        return res.end(await readFile(path.join(SRC, 'notes.js')))
+      }
       const file = url.pathname === '/' ? '/index.html' : url.pathname
       const full = path.join(PUBLIC, path.normalize(file))
       if (!full.startsWith(PUBLIC)) return json(res, 404, { error: 'Нет такого адреса' })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createStore } from '../../src/notes.js'
+import { createStore, pageTitle } from '../../src/notes.js'
 
 describe('правила заметок', () => {
   it('добавляет заметку с обычной важностью по умолчанию', () => {
@@ -19,5 +19,8 @@ describe('правила заметок', () => {
     store.add({ text: 'два' })
     store.setDone(a.id, true)
     expect(store.stats()).toEqual({ total: 2, done: 1, open: 1 })
+  })
+  it('заголовок вкладки — «Мои заметки — полигон»', () => {
+    expect(pageTitle()).toBe('Мои заметки — полигон')
   })
 })

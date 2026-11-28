@@ -4,6 +4,11 @@ export const MAX_LENGTH = 200
 
 export class ValidationError extends Error {}
 
+// Заголовок вкладки браузера: страница берёт его отсюда.
+export function pageTitle() {
+  return 'Мои заметки — полигон'
+}
+
 export function createStore() {
   let seq = 0
   const items = new Map()
