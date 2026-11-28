@@ -35,3 +35,13 @@ test('под формой видна серая подпись про хране
   expect(r).toBeGreaterThanOrEqual(64)
   expect(r).toBeLessThanOrEqual(191)
 })
+
+test('внизу страницы виден подвал «Полигон QA · данные тестовые»', async ({ page }) => {
+  await page.goto('./')
+  const footer = page.getByRole('contentinfo')
+  await expect(footer).toHaveText('Полигон QA · данные тестовые')
+  await expect(footer).toBeVisible()
+  const listBox = await page.locator('#list').boundingBox()
+  const footerBox = await footer.boundingBox()
+  expect(footerBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
+})
