@@ -4,6 +4,7 @@ header { display: flex; align-items: baseline; justify-content: space-between; g
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
 input[type=text], #text { flex: 1 1 12rem; padding: .5rem; }
 select, button { padding: .5rem .75rem; }
+.hint { font-size: .85rem; color: #555; }
 #error { color: #b00020; min-height: 1.5rem; }
 ul { list-style: none; padding: 0; }
 li { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid #eee; }
