@@ -12,6 +12,12 @@ const json = (res, code, body) => {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
   res.end(body === undefined ? '' : JSON.stringify(body))
 }
+// Поле CSV по RFC 4180: запятая, кавычка или перевод строки — в кавычки, кавычки удваиваются.
+const csvField = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+const csv = (res, code, rows) => {
+  res.writeHead(code, { 'content-type': 'text/csv; charset=utf-8' })
+  res.end(rows.map((r) => r.map(csvField).join(',')).join('\n') + '\n')
+}
 const body = async (req) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
@@ -36,6 +42,9 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
       if (url.pathname === '/api/export') {
         if (!apiKey) return json(res, 503, { error: 'Выгрузка не настроена: нет ключа на сервере' })
         if (req.headers['x-api-key'] !== apiKey) return json(res, 401, { error: 'Неверный ключ' })
+        if (url.searchParams.get('format') === 'csv') {
+          return csv(res, 200, [['id', 'text', 'priority', 'done'], ...store.list().map((n) => [n.id, n.text, n.priority, n.done])])
+        }
         return json(res, 200, { exportedAt: new Date().toISOString(), notes: store.list() })
       }
       if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Нет такого адреса' })
