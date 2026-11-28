@@ -54,6 +54,7 @@ async function render() {
   document.getElementById('empty').hidden = notes.length > 0
   const done = notes.filter((n) => n.done).length
   document.getElementById('stats').textContent = notes.length ? `Всего: ${notes.length}, сделано: ${done}` : ''
+  document.getElementById('remaining').textContent = `Осталось: ${notes.filter((n) => n.done !== true).length}`
   for (const n of notes) {
     const li = document.createElement('li')
     if (n.done) li.className = 'done'
