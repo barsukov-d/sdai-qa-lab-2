@@ -1,7 +1,10 @@
 // Страница работает в двух режимах. Есть сервер (/api/health отвечает) — заметки
 // хранит он. Сервера нет (страница выложена как статика) — заметки хранит браузер.
+import { pageTitle } from './notes.js'
+
 const LABEL = { low: 'низкая', normal: 'обычная', high: 'высокая' }
 const KEY = 'qa-lab-notes'
+document.title = pageTitle()
 
 const server = {
   name: 'сервер',

@@ -13,3 +13,9 @@ test('пустая заметка не добавляется, причина в
   await page.getByRole('button', { name: 'Добавить' }).click()
   await expect(page.getByRole('alert')).toHaveText('Текст заметки не может быть пустым')
 })
+
+test('заголовок страницы и вкладки — «Мои заметки»', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Мои заметки')
+  await expect(page).toHaveTitle('Мои заметки — полигон')
+})
