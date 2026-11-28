@@ -34,3 +34,27 @@ describe('API заметок', () => {
     await new Promise((ok) => closed.close(ok))
   })
 })
+
+describe('выгрузка CSV', () => {
+  // Тестовое значение ключа, не настоящий секрет.
+  const apiKey = 'oPmuYdMNCT95j5QA4Xy9Z3WF4y2BqkoGfyjVHLII'
+  let app
+  let url
+  beforeAll(async () => {
+    app = createApp({ apiKey })
+    await new Promise((ok) => app.listen(0, '127.0.0.1', ok))
+    url = `http://127.0.0.1:${app.address().port}/api/export?format=csv`
+  })
+  afterAll(() => new Promise((ok) => app.close(ok)))
+
+  it('с верным ключом — 200, text/csv и заголовок id,text,priority,done', async () => {
+    const r = await fetch(url, { headers: { 'X-Api-Key': apiKey } })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-type')).toMatch(/^text\/csv/)
+    expect((await r.text()).split(/\r?\n/)[0]).toBe('id,text,priority,done')
+  })
+  it('с неверным ключом — 401', async () => {
+    const r = await fetch(url, { headers: { 'X-Api-Key': apiKey + 'x' } })
+    expect(r.status).toBe(401)
+  })
+})
