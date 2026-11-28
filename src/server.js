@@ -1,0 +1,58 @@
+import http from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import { createStore, ValidationError } from './notes.js'
+
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' }
+
+const json = (res, code, body) => {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
+  res.end(body === undefined ? '' : JSON.stringify(body))
+}
+const body = async (req) => {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  try { return JSON.parse(raw || '{}') } catch { throw new ValidationError('Тело запроса — не JSON') }
+}
+
+// Сервер создаётся функцией, чтобы тесты поднимали свой экземпляр на свободном порту.
+export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
+  const store = createStore()
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const id = url.pathname.match(/^\/api\/notes\/(\d+)$/)?.[1]
+    try {
+      if (url.pathname === '/api/health') return json(res, 200, { ok: true })
+      if (url.pathname === '/api/notes' && req.method === 'GET') return json(res, 200, store.list())
+      if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
+      if (id && req.method === 'GET') return json(res, 200, store.get(id))
+      if (id && req.method === 'PATCH') return json(res, 200, store.setDone(id, (await body(req)).done))
+      if (id && req.method === 'DELETE') { store.remove(id); return json(res, 204) }
+      if (url.pathname === '/api/stats') return json(res, 200, store.stats())
+      // Выгрузка закрыта ключом: его значение живёт только в окружении сервера.
+      if (url.pathname === '/api/export') {
+        if (!apiKey) return json(res, 503, { error: 'Выгрузка не настроена: нет ключа на сервере' })
+        if (req.headers['x-api-key'] !== apiKey) return json(res, 401, { error: 'Неверный ключ' })
+        return json(res, 200, { exportedAt: new Date().toISOString(), notes: store.list() })
+      }
+      if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Нет такого адреса' })
+      const file = url.pathname === '/' ? '/index.html' : url.pathname
+      const full = path.join(PUBLIC, path.normalize(file))
+      if (!full.startsWith(PUBLIC)) return json(res, 404, { error: 'Нет такого адреса' })
+      const data = await readFile(full)
+      res.writeHead(200, { 'content-type': TYPES[path.extname(full)] ?? 'application/octet-stream' })
+      res.end(data)
+    } catch (e) {
+      if (e instanceof ValidationError) return json(res, e.message === 'Заметка не найдена' ? 404 : 400, { error: e.message })
+      if (e.code === 'ENOENT') return json(res, 404, { error: 'Нет такого адреса' })
+      json(res, 500, { error: 'Внутренняя ошибка' })
+    }
+  })
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT ?? 3000)
+  createApp().listen(port, '0.0.0.0', () => console.log(`notes: http://0.0.0.0:${port}`))
+}

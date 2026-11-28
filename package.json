@@ -1,0 +1,20 @@
+{
+  "name": "sdai-qa-lab",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Полигон для проверки Manual QA и AQA на стенде self-developer-ai: заметки (страница + API).",
+  "scripts": {
+    "dev": "node src/server.js",
+    "start": "node src/server.js",
+    "build": "node scripts/build.js",
+    "test": "vitest run --reporter=verbose",
+    "test:summary": "vitest run --reporter=dot",
+    "test:legacy": "vitest run --reporter=verbose --config vitest.legacy.config.js",
+    "test:ui": "playwright test --reporter=list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заметки</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Заметки</h1>
+  <p id="mode" class="mode" title="Где хранятся заметки"></p>
+</header>
+<form id="form">
+  <label for="text">Текст заметки</label>
+  <div class="row">
+    <input id="text" name="text" placeholder="Новая заметка" autocomplete="off" maxlength="300">
+    <label for="priority" class="visually-hidden">Важность</label>
+    <select id="priority" name="priority">
+      <option value="low">низкая</option>
+      <option value="normal" selected>обычная</option>
+      <option value="high">высокая</option>
+    </select>
+    <button type="submit">Добавить</button>
+  </div>
+</form>
+<p id="error" role="alert"></p>
+<p id="stats" aria-live="polite"></p>
+<p id="empty">Заметок пока нет.</p>
+<ul id="list" aria-label="Список заметок"></ul>
+<script type="module" src="app.js"></script>
+</body>
+</html>
