@@ -45,3 +45,25 @@ test('внизу страницы виден подвал «Полигон QA ·
   const footerBox = await footer.boundingBox()
   expect(footerBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
 })
+
+test('[AC-1] внизу страницы виден подвал «Полигон QA · данные тестовые» — и до, и после добавления заметки', async ({ page }) => {
+  const footer = page.getByRole('contentinfo')
+  const list = page.locator('#list')
+  const check = async () => {
+    await expect(footer).toHaveText('Полигон QA · данные тестовые')  // toHaveText строки = точное совпадение после нормализации пробелов
+    await expect(footer).toBeVisible()
+    await footer.scrollIntoViewIfNeeded()
+    const listBox = await list.boundingBox()
+    const footerBox = await footer.boundingBox()
+    expect(footerBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
+    // последний видимый блок body: после footer нет видимых элементов (кроме script)
+    expect(await footer.evaluate((el) => { let n = el.nextElementSibling; while (n) { if (n.tagName !== 'SCRIPT' && n.getBoundingClientRect().height > 0) return false; n = n.nextElementSibling } return true })).toBe(true)
+  }
+  await page.goto('./')
+  await check()
+  const text = `тест подвала ${Date.now()}`
+  await page.getByLabel('Текст заметки').fill(text)
+  await page.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.getByRole('list', { name: 'Список заметок' })).toContainText(text)
+  await check()
+})
