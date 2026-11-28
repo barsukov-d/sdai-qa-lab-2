@@ -9,6 +9,13 @@ export function pageTitle() {
   return 'Мои заметки — полигон'
 }
 
+// Новый массив заметок по убыванию важности: high → normal → low.
+// Равные по важности остаются в исходном порядке; вход не меняется.
+export function sortByImportance(notes) {
+  const rank = (note) => PRIORITIES.indexOf(note.priority)
+  return [...notes].sort((a, b) => rank(b) - rank(a))
+}
+
 export function createStore() {
   let seq = 0
   const items = new Map()
