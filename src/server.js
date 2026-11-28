@@ -45,7 +45,8 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         if (url.searchParams.get('format') === 'csv') {
           return csv(res, 200, [['id', 'text', 'priority', 'done'], ...store.list().map((n) => [n.id, n.text, n.priority, n.done])])
         }
-        return json(res, 200, { exportedAt: new Date().toISOString(), notes: store.list() })
+        const notes = store.list()
+        return json(res, 200, { exportedAt: new Date().toISOString(), notes, count: notes.length })
       }
       if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Нет такого адреса' })
       // Общий модуль правил страница грузит как /notes.js — так же, как из dist/ на стенде.
