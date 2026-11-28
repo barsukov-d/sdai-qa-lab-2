@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createStore, pageTitle } from '../../src/notes.js'
+import { createStore, pageTitle, ValidationError } from '../../src/notes.js'
 
 describe('правила заметок', () => {
   it('добавляет заметку с обычной важностью по умолчанию', () => {
@@ -22,5 +22,16 @@ describe('правила заметок', () => {
   })
   it('заголовок вкладки — «Мои заметки — полигон»', () => {
     expect(pageTitle()).toBe('Мои заметки — полигон')
+  })
+  it('[AC-1] сохраняет заметку с пустым текстом и возвращает её', () => {
+    const store = createStore()
+    const note = store.add({ text: '' })
+    expect(note.text).toBe('')
+    expect(store.list()).toContainEqual(expect.objectContaining({ id: note.id, text: '' }))
+  })
+  it('[AC-2] пустой текст по-прежнему бросает ValidationError', () => {
+    const add = () => createStore().add({ text: '' })
+    expect(add).toThrow(ValidationError)
+    expect(add).toThrow('Текст заметки не может быть пустым')
   })
 })
