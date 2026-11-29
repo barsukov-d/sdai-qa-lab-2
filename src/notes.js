@@ -21,7 +21,7 @@ export function createStore() {
     list: () => [...items.values()],
     get: (id) => ({ ...need(id) }),
     add({ text, priority = 'normal' } = {}) {
-      const value = String(text ?? '').trim()
+      const value = String(text ?? '').trim().replace(/ {2,}/g, ' ')
       if (!value) throw new ValidationError('Текст заметки не может быть пустым')
       if (value.length > MAX_LENGTH) throw new ValidationError(`Текст длиннее ${MAX_LENGTH} знаков`)
       if (!PRIORITIES.includes(priority)) throw new ValidationError('Неизвестная важность')
