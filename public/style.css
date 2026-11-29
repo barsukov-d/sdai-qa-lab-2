@@ -1,5 +1,7 @@
 body { font: 16px/1.5 system-ui, sans-serif; max-width: 38rem; margin: 2rem auto; padding: 0 1rem; color: #1c1c1c; }
 header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.title h1 { margin-bottom: 0; }
+.subtitle { margin-top: 0; font-size: .85rem; color: #555; }
 .mode { font-size: .85rem; color: #555; }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
 input[type=text], #text { flex: 1 1 12rem; padding: .5rem; }
