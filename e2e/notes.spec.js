@@ -90,3 +90,30 @@ test('под заголовком страницы видна подпись «�
   expect(subBox.y + subBox.height).toBeLessThanOrEqual(h2Box.y)
   await expect(page.locator('#mode')).toBeVisible()
 })
+
+test('у поля «Текст заметки» подсказка «Что нужно сделать?»', async ({ page }) => {
+  await page.goto('./')
+  const input = page.getByLabel('Текст заметки')
+  await expect(input).toHaveAttribute('placeholder', 'Что нужно сделать?')
+  await expect(page.getByPlaceholder('Что нужно сделать?', { exact: true })).toBeVisible()
+})
+
+test('под формой видна строка «Подсказка: важные заметки помечены цветом»', async ({ page }) => {
+  await page.goto('./')
+  const hint = page.getByText('Подсказка: важные заметки помечены цветом', { exact: true })
+  const expectBelowForm = async () => {
+    await expect(hint).toBeVisible()
+    await expect(hint).toHaveText('Подсказка: важные заметки помечены цветом')
+    expect(await hint.evaluate((el) => el.previousElementSibling?.id)).toBe('storage-note')
+    const formBox = await page.locator('#form').boundingBox()
+    const hintBox = await hint.boundingBox()
+    const listBox = await page.locator('#list').boundingBox()
+    expect(hintBox.y).toBeGreaterThanOrEqual(formBox.y + formBox.height)
+    expect(listBox.y).toBeGreaterThanOrEqual(hintBox.y + hintBox.height)
+  }
+  await expectBelowForm()
+  await page.getByLabel('Текст заметки').fill(`подсказка ${Date.now()}`)
+  await page.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.locator('#list li')).not.toHaveCount(0)
+  await expectBelowForm()
+})
