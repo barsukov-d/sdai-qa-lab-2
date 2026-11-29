@@ -45,3 +45,34 @@ test('внизу страницы виден подвал «Полигон QA ·
   const footerBox = await footer.boundingBox()
   expect(footerBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
 })
+
+// Очищает хранилище заметок: и серверное (API), и браузерное (localStorage).
+async function clearNotes(page, request) {
+  const res = await request.get('api/notes')
+  if (res.ok()) {
+    const notes = await res.json()
+    for (const n of Array.isArray(notes) ? notes : []) await request.delete(`api/notes/${n.id}`)
+  }
+  await page.goto('./')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+}
+
+test('[AC-1] при пустом списке виден текст «Пока пусто — добавьте первую заметку», старого текста нет, после добавления сообщение скрыто', async ({ page, request }) => {
+  await clearNotes(page, request)
+  await expect(page.getByRole('list', { name: 'Список заметок' }).getByRole('listitem')).toHaveCount(0)
+  const empty = page.getByText('Пока пусто — добавьте первую заметку', { exact: true })
+  await expect(empty).toBeVisible()
+  await expect(page.getByText('Заметок пока нет.')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('Заметок пока нет')
+  // сообщение — под формой
+  const formBox = await page.locator('#form').boundingBox()
+  const emptyBox = await empty.boundingBox()
+  expect(emptyBox.y).toBeGreaterThanOrEqual(formBox.y + formBox.height)
+
+  await page.getByLabel('Текст заметки').fill(`ac1 ${Date.now()}`)
+  await page.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.getByRole('list', { name: 'Список заметок' }).getByRole('listitem')).toHaveCount(1)
+  await expect(empty).toBeHidden()
+  await expect(page.getByText('Заметок пока нет.')).toHaveCount(0)
+})
