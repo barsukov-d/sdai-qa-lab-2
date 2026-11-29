@@ -45,3 +45,27 @@ test('внизу страницы виден подвал «Полигон QA ·
   const footerBox = await footer.boundingBox()
   expect(footerBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
 })
+
+test('над списком видна строка «Важных: N», растёт при добавлении важной заметки', async ({ page }) => {
+  // Без сервера страница хранит заметки в браузере — хранилище начинается пустым.
+  await page.route('**/api/health', (route) => route.abort())
+  await page.goto('./')
+  const important = page.locator('#important')
+  await expect(important).toHaveText('Важных: 0')
+  const add = async (text, priority) => {
+    await page.getByLabel('Текст заметки').fill(text)
+    await page.getByLabel('Важность').selectOption(priority)
+    await page.getByRole('button', { name: 'Добавить' }).click()
+    await expect(page.getByRole('list', { name: 'Список заметок' })).toContainText(text)
+  }
+  await add('А', 'normal')
+  await expect(important).toHaveText('Важных: 0')
+  await add('Б', 'high')
+  await expect(important).toHaveText('Важных: 1')
+  await add('В', 'high')
+  await expect(important).toHaveText('Важных: 2')
+  const importantBox = await important.boundingBox()
+  const firstBox = await page.getByRole('listitem').first().boundingBox()
+  expect(await page.getByRole('listitem').first().locator('.text').textContent()).toBe('А')
+  expect(importantBox.y + importantBox.height).toBeLessThanOrEqual(firstBox.y)
+})
