@@ -7,6 +7,12 @@ describe('правила заметок', () => {
     const note = store.add({ text: '  купить молоко  ' })
     expect(note).toMatchObject({ text: 'купить молоко', priority: 'normal', done: false })
   })
+  it('схлопывает подряд идущие пробелы внутри текста', () => {
+    const store = createStore()
+    const note = store.add({ text: '  а   б  ' })
+    expect(note.text).toBe('а б')
+    expect(store.get(note.id).text).toBe('а б')
+  })
   it('не принимает пустой текст', () => {
     expect(() => createStore().add({ text: '   ' })).toThrow('пустым')
   })
