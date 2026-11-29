@@ -1,8 +1,8 @@
 import { defineConfig } from '@playwright/test'
 const port = Number(process.env.PORT ?? 4173)
-// BASE_URL задан — тесты идут по уже поднятому адресу (например, по стенду);
+// SDAI_BASE_URL (платформа) или BASE_URL задан — тесты идут по уже поднятому адресу;
 // не задан — Playwright сам поднимает приложение командой webServer.
-const external = process.env.BASE_URL
+const external = process.env.SDAI_BASE_URL ?? process.env.BASE_URL
 export default defineConfig({
   testDir: './e2e',
   use: { baseURL: external ?? `http://127.0.0.1:${port}` },
