@@ -58,3 +58,39 @@ describe('выгрузка CSV', () => {
     expect(r.status).toBe(401)
   })
 })
+
+describe('фильтр по выполненным', () => {
+  let app
+  let url
+  beforeAll(async () => {
+    app = createApp({ apiKey: '' })
+    await new Promise((ok) => app.listen(0, '127.0.0.1', ok))
+    url = `http://127.0.0.1:${app.address().port}`
+  })
+  afterAll(() => new Promise((ok) => app.close(ok)))
+
+  it('?done=true — только выполненная, ?done=false — только невыполненная, без параметра — все', async () => {
+    const add = (text) => fetch(url + '/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }).then((r) => r.json())
+    const first = await add('первая')
+    const second = await add('вторая')
+    const patched = await fetch(`${url}/api/notes/${first.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ done: true }) })
+    expect(patched.status).toBe(200)
+
+    const doneRes = await fetch(url + '/api/notes?done=true')
+    expect(doneRes.status).toBe(200)
+    const done = await doneRes.json()
+    expect(done).toHaveLength(1)
+    expect(done[0].id).toBe(first.id)
+    expect(done[0].done).toBe(true)
+
+    const openRes = await fetch(url + '/api/notes?done=false')
+    expect(openRes.status).toBe(200)
+    const open = await openRes.json()
+    expect(open).toHaveLength(1)
+    expect(open[0].id).toBe(second.id)
+    expect(open[0].done).toBe(false)
+
+    const all = await (await fetch(url + '/api/notes')).json()
+    expect(all.map((n) => n.id)).toEqual([first.id, second.id])
+  })
+})

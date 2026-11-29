@@ -45,3 +45,48 @@ test('внизу страницы виден подвал «Полигон QA ·
   const footerBox = await footer.boundingBox()
   expect(footerBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
 })
+
+test('над формой виден заголовок h2 «Новая заметка»', async ({ page }) => {
+  await page.goto('./')
+  const heading = page.getByRole('heading', { level: 2 })
+  await expect(heading).toHaveText('Новая заметка')
+  await expect(heading).toBeVisible()
+  expect(await heading.evaluate((el) => el.nextElementSibling?.id)).toBe('form')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+})
+
+test('под списком видна подпись «Данные учебные»', async ({ page }) => {
+  await page.goto('./')
+  const note = page.locator('#data-note')
+  const expectBelowList = async () => {
+    await expect(note).toBeVisible()
+    await expect(note).toHaveText('Данные учебные')
+    expect(await note.evaluate((el) => el.previousElementSibling?.id)).toBe('list')
+    const listBox = await page.locator('#list').boundingBox()
+    const noteBox = await note.boundingBox()
+    const footerBox = await page.getByRole('contentinfo').boundingBox()
+    expect(noteBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height)
+    expect(footerBox.y).toBeGreaterThanOrEqual(noteBox.y + noteBox.height)
+  }
+  await expectBelowList()
+  await page.getByLabel('Текст заметки').fill(`подпись ${Date.now()}`)
+  await page.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.locator('#list li')).not.toHaveCount(0)
+  await expectBelowList()
+})
+
+test('под заголовком страницы видна подпись «Учебный полигон»', async ({ page }) => {
+  await page.goto('./')
+  const subtitle = page.locator('#subtitle')
+  await expect(subtitle).toBeVisible()
+  await expect(subtitle).toHaveText('Учебный полигон')
+  const h1 = page.getByRole('heading', { level: 1 })
+  await expect(h1).toHaveCount(1)
+  await expect(h1).toHaveText('Мои заметки')
+  const h1Box = await h1.boundingBox()
+  const subBox = await subtitle.boundingBox()
+  const h2Box = await page.getByRole('heading', { level: 2 }).boundingBox()
+  expect(subBox.y).toBeGreaterThanOrEqual(h1Box.y + h1Box.height)
+  expect(subBox.y + subBox.height).toBeLessThanOrEqual(h2Box.y)
+  await expect(page.locator('#mode')).toBeVisible()
+})
