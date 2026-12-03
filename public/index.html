@@ -27,6 +27,10 @@
     </select>
     <button type="submit">Добавить</button>
   </div>
+  <label for="tags">Теги</label>
+  <div class="row">
+    <input id="tags" name="tags" placeholder="через запятую, например: работа, дом" autocomplete="off">
+  </div>
 </form>
 <p id="storage-note" class="hint">Заметки хранятся только в этом браузере</p>
 <p id="priority-hint" class="hint">Подсказка: важные заметки помечены цветом</p>
@@ -35,6 +39,7 @@
 <p id="stats" aria-live="polite"></p>
 <p id="empty">Пока пусто — добавьте первую заметку</p>
 <p id="remaining" aria-live="polite"></p>
+<p id="filter" hidden><span id="filter-tag"></span> <button type="button" id="reset-filter">Сбросить фильтр</button></p>
 <ul id="list" aria-label="Список заметок"></ul>
 <p id="data-note" class="hint">Данные учебные</p>
 <footer>Полигон QA · данные тестовые</footer>
