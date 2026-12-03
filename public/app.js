@@ -1,6 +1,6 @@
 // Страница работает в двух режимах. Есть сервер (/api/health отвечает) — заметки
 // хранит он. Сервера нет (страница выложена как статика) — заметки хранит браузер.
-import { pageTitle } from './notes.js'
+import { pageTitle, normalizeTags, parseTagInput, filterByTag } from './notes.js'
 
 const LABEL = { low: 'низкая', normal: 'обычная', high: 'высокая' }
 const KEY = 'qa-lab-notes'
@@ -23,12 +23,13 @@ const write = (notes) => localStorage.setItem(KEY, JSON.stringify(notes))
 const browser = {
   name: 'браузер',
   async list() { return read() },
-  async add({ text, priority }) {
+  async add({ text, priority, tags }) {
     const value = text.trim()
     if (!value) throw new Error('Текст заметки не может быть пустым')
     if (value.length > 200) throw new Error('Текст длиннее 200 знаков')
+    const tagList = normalizeTags(tags)
     const notes = read()
-    const note = { id: Date.now(), text: value, priority, done: false }
+    const note = { id: Date.now(), text: value, priority, done: false, tags: tagList }
     write([...notes, note])
     return note
   },
@@ -49,6 +50,9 @@ const ready = fetch('/api/health')
 
 const list = document.getElementById('list')
 const error = document.getElementById('error')
+// Активный фильтр по тегу: '' — показываются все заметки.
+let activeTag = ''
+document.getElementById('reset-filter').addEventListener('click', () => { activeTag = ''; render() })
 
 async function render() {
   const store = await ready
@@ -58,7 +62,9 @@ async function render() {
   const done = notes.filter((n) => n.done).length
   document.getElementById('stats').textContent = notes.length ? `Всего: ${notes.length}, сделано: ${done}` : ''
   document.getElementById('remaining').textContent = `Осталось: ${notes.filter((n) => n.done !== true).length}`
-  for (const n of notes) {
+  document.getElementById('filter').hidden = !activeTag
+  document.getElementById('filter-tag').textContent = activeTag ? `Тег: ${activeTag}` : ''
+  for (const n of filterByTag(notes, activeTag)) {
     const li = document.createElement('li')
     if (n.done) li.className = 'done'
     const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: n.done })
@@ -69,7 +75,13 @@ async function render() {
     const del = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Удалить' })
     del.setAttribute('aria-label', `Удалить: ${n.text}`)
     del.addEventListener('click', async () => { await store.remove(n.id); render() })
-    li.append(box, text, badge, del)
+    const tags = (n.tags ?? []).map((tag) => {
+      const label = Object.assign(document.createElement('button'), { type: 'button', className: 'tag', textContent: tag })
+      label.setAttribute('aria-label', `Тег: ${tag}`)
+      label.addEventListener('click', () => { activeTag = tag; render() })
+      return label
+    })
+    li.append(box, text, ...tags, badge, del)
     list.append(li)
   }
 }
@@ -79,9 +91,11 @@ document.getElementById('form').addEventListener('submit', async (e) => {
   const input = document.getElementById('text')
   try {
     const store = await ready
-    await store.add({ text: input.value, priority: document.getElementById('priority').value })
+    const tagsInput = document.getElementById('tags')
+    await store.add({ text: input.value, priority: document.getElementById('priority').value, tags: parseTagInput(tagsInput.value) })
     error.textContent = ''
     input.value = ''
+    tagsInput.value = ''
     render()
   } catch (err) {
     error.textContent = err.message

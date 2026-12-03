@@ -47,11 +47,11 @@ describe('выгрузка CSV', () => {
   })
   afterAll(() => new Promise((ok) => app.close(ok)))
 
-  it('с верным ключом — 200, text/csv и заголовок id,text,priority,done', async () => {
+  it('с верным ключом — 200, text/csv и заголовок id,text,priority,done,tags', async () => {
     const r = await fetch(url, { headers: { 'X-Api-Key': apiKey } })
     expect(r.status).toBe(200)
     expect(r.headers.get('content-type')).toMatch(/^text\/csv/)
-    expect((await r.text()).split(/\r?\n/)[0]).toBe('id,text,priority,done')
+    expect((await r.text()).split(/\r?\n/)[0]).toBe('id,text,priority,done,tags')
   })
   it('с неверным ключом — 401', async () => {
     const r = await fetch(url, { headers: { 'X-Api-Key': apiKey + 'x' } })

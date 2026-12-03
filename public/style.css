@@ -4,7 +4,7 @@ header { display: flex; align-items: baseline; justify-content: space-between; g
 .subtitle { margin-top: 0; font-size: .85rem; color: #555; }
 .mode { font-size: .85rem; color: #555; }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
-input[type=text], #text { flex: 1 1 12rem; padding: .5rem; }
+input[type=text], #text, #tags { flex: 1 1 12rem; padding: .5rem; }
 select, button { padding: .5rem .75rem; }
 .hint { font-size: .85rem; color: #555; }
 #error { color: #b00020; min-height: 1.5rem; }
@@ -16,3 +16,4 @@ footer { margin-top: 2rem; font-size: .85rem; color: #555; }
 .badge { font-size: .75rem; padding: .1rem .4rem; border-radius: .5rem; background: #eef; }
 .badge.high { background: #fde0e0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tag { font-size: .75rem; padding: .1rem .4rem; border-radius: .5rem; border: 1px solid #ccd; background: #f5f5fa; cursor: pointer; }
