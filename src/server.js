@@ -2,7 +2,7 @@ import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { createStore, ValidationError } from './notes.js'
+import { createStore, selectNotes, csvRows, ValidationError, ArchivedError } from './notes.js'
 
 const SRC = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(SRC, '..', 'public')
@@ -30,16 +30,16 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     const id = url.pathname.match(/^\/api\/notes\/(\d+)$/)?.[1]
+    const [, actionId, action] = url.pathname.match(/^\/api\/notes\/(\d+)\/(archive|unarchive)$/) ?? []
+    // Параметры списка: archived, done, tag, q, sort, order — правила в selectNotes.
+    const params = Object.fromEntries(url.searchParams)
     try {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true })
       if (url.pathname === '/api/notes' && req.method === 'GET') {
-        // Фильтр по выполненным: ?done=true — только выполненные, ?done=false — только невыполненные.
-        const done = url.searchParams.get('done')
-        if (done === 'true') return json(res, 200, store.list().filter((n) => n.done === true))
-        if (done === 'false') return json(res, 200, store.list().filter((n) => n.done === false))
-        return json(res, 200, store.list())
+        return json(res, 200, selectNotes(store.list(), params))
       }
       if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
+      if (actionId && req.method === 'POST') return json(res, 200, store[action](actionId))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))
       if (id && req.method === 'PATCH') return json(res, 200, store.setDone(id, (await body(req)).done))
       if (id && req.method === 'DELETE') { store.remove(id); return json(res, 204) }
@@ -49,7 +49,7 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         if (!apiKey) return json(res, 503, { error: 'Выгрузка не настроена: нет ключа на сервере' })
         if (req.headers['x-api-key'] !== apiKey) return json(res, 401, { error: 'Неверный ключ' })
         if (url.searchParams.get('format') === 'csv') {
-          return csv(res, 200, [['id', 'text', 'priority', 'done'], ...store.list().map((n) => [n.id, n.text, n.priority, n.done])])
+          return csv(res, 200, csvRows(selectNotes(store.list(), params)))
         }
         const notes = store.list()
         return json(res, 200, { exportedAt: new Date().toISOString(), notes, count: notes.length })
@@ -67,6 +67,7 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
       res.writeHead(200, { 'content-type': TYPES[path.extname(full)] ?? 'application/octet-stream' })
       res.end(data)
     } catch (e) {
+      if (e instanceof ArchivedError) return json(res, 409, { error: e.message })
       if (e instanceof ValidationError) return json(res, e.message === 'Заметка не найдена' ? 404 : 400, { error: e.message })
       if (e.code === 'ENOENT') return json(res, 404, { error: 'Нет такого адреса' })
       json(res, 500, { error: 'Внутренняя ошибка' })
