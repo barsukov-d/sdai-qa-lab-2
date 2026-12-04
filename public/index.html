@@ -35,6 +35,22 @@
 <p id="stats" aria-live="polite"></p>
 <p id="empty">Пока пусто — добавьте первую заметку</p>
 <p id="remaining" aria-live="polite"></p>
+<section id="today" aria-labelledby="today-title" hidden>
+  <h3 id="today-title">Сегодня</h3>
+  <ul id="today-list" aria-label="Сегодня"></ul>
+  <p id="today-empty" class="hint">На сегодня напоминаний нет</p>
+</section>
+<p id="filters" class="row" hidden>
+  <label for="color-filter">Цвет</label>
+  <select id="color-filter">
+    <option value="" selected>все</option>
+    <option value="yellow">жёлтый</option>
+    <option value="green">зелёный</option>
+    <option value="blue">синий</option>
+    <option value="pink">розовый</option>
+    <option value="none">без цвета</option>
+  </select>
+</p>
 <ul id="list" aria-label="Список заметок"></ul>
 <p id="data-note" class="hint">Данные учебные</p>
 <footer>Полигон QA · данные тестовые</footer>
