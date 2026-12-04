@@ -2,7 +2,7 @@ import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { createStore, ValidationError } from './notes.js'
+import { CSV_COLUMNS, createStore, csvRow, LimitError, ValidationError } from './notes.js'
 
 const SRC = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(SRC, '..', 'public')
@@ -25,23 +25,25 @@ const body = async (req) => {
 }
 
 // Сервер создаётся функцией, чтобы тесты поднимали свой экземпляр на свободном порту.
-export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
-  const store = createStore()
+// now — источник текущего времени для правил напоминаний; тесты подменяют его.
+export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '', now } = {}) {
+  const store = createStore({ now })
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     const id = url.pathname.match(/^\/api\/notes\/(\d+)$/)?.[1]
+    const [, actionId, action] = url.pathname.match(/^\/api\/notes\/(\d+)\/(pin|unpin|reminder)$/) ?? []
+    // Фильтры списка: ?done=true|false, ?color=<цвет>, ?pinned=true|false — вместе, пересечением.
+    const query = { done: url.searchParams.get('done'), color: url.searchParams.get('color'), pinned: url.searchParams.get('pinned') }
     try {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true })
-      if (url.pathname === '/api/notes' && req.method === 'GET') {
-        // Фильтр по выполненным: ?done=true — только выполненные, ?done=false — только невыполненные.
-        const done = url.searchParams.get('done')
-        if (done === 'true') return json(res, 200, store.list().filter((n) => n.done === true))
-        if (done === 'false') return json(res, 200, store.list().filter((n) => n.done === false))
-        return json(res, 200, store.list())
-      }
+      if (url.pathname === '/api/notes' && req.method === 'GET') return json(res, 200, store.list(query))
+      if (url.pathname === '/api/notes/today' && req.method === 'GET') return json(res, 200, store.today(query))
       if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))
-      if (id && req.method === 'PATCH') return json(res, 200, store.setDone(id, (await body(req)).done))
+      if (id && req.method === 'PATCH') return json(res, 200, store.update(id, await body(req)))
+      if (action === 'pin' && req.method === 'POST') return json(res, 200, store.pin(actionId))
+      if (action === 'unpin' && req.method === 'POST') return json(res, 200, store.unpin(actionId))
+      if (action === 'reminder' && req.method === 'DELETE') return json(res, 200, store.clearReminder(actionId))
       if (id && req.method === 'DELETE') { store.remove(id); return json(res, 204) }
       if (url.pathname === '/api/stats') return json(res, 200, store.stats())
       // Выгрузка закрыта ключом: его значение живёт только в окружении сервера.
@@ -49,7 +51,7 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         if (!apiKey) return json(res, 503, { error: 'Выгрузка не настроена: нет ключа на сервере' })
         if (req.headers['x-api-key'] !== apiKey) return json(res, 401, { error: 'Неверный ключ' })
         if (url.searchParams.get('format') === 'csv') {
-          return csv(res, 200, [['id', 'text', 'priority', 'done'], ...store.list().map((n) => [n.id, n.text, n.priority, n.done])])
+          return csv(res, 200, [CSV_COLUMNS, ...store.list().map(csvRow)])
         }
         const notes = store.list()
         return json(res, 200, { exportedAt: new Date().toISOString(), notes, count: notes.length })
@@ -67,6 +69,7 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
       res.writeHead(200, { 'content-type': TYPES[path.extname(full)] ?? 'application/octet-stream' })
       res.end(data)
     } catch (e) {
+      if (e instanceof LimitError) return json(res, 409, { error: e.message })
       if (e instanceof ValidationError) return json(res, e.message === 'Заметка не найдена' ? 404 : 400, { error: e.message })
       if (e.code === 'ENOENT') return json(res, 404, { error: 'Нет такого адреса' })
       json(res, 500, { error: 'Внутренняя ошибка' })

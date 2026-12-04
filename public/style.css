@@ -9,10 +9,19 @@ select, button { padding: .5rem .75rem; }
 .hint { font-size: .85rem; color: #555; }
 #error { color: #b00020; min-height: 1.5rem; }
 ul { list-style: none; padding: 0; }
-li { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid #eee; }
+li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid #eee; }
 li.done .text { text-decoration: line-through; color: #777; }
 li .text { flex: 1; overflow-wrap: anywhere; }
 footer { margin-top: 2rem; font-size: .85rem; color: #555; }
 .badge { font-size: .75rem; padding: .1rem .4rem; border-radius: .5rem; background: #eef; }
 .badge.high { background: #fde0e0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+#filters { align-items: center; }
+#filters[hidden], #today[hidden] { display: none; }
+#today h3 { margin-bottom: .25rem; }
+li.color-yellow { background: #fff8c5; }
+li.color-green { background: #e3f6e3; }
+li.color-blue { background: #e2edfb; }
+li.color-pink { background: #fde4ef; }
+li.pinned .text { font-weight: 600; }
+.pin-icon { font-size: .9rem; }
