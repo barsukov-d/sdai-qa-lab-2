@@ -41,6 +41,11 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
       }
       // Счётчик всех заметок: параметры запроса не учитываются.
       if (url.pathname === '/api/notes/count' && req.method === 'GET') return json(res, 200, { count: store.list().length })
+      // Самая длинная заметка: при равной длине — созданная раньше (первая в списке).
+      if (url.pathname === '/api/notes/longest' && req.method === 'GET') {
+        const longest = store.list().reduce((best, n) => (best && best.text.length >= n.text.length ? best : n), null)
+        return json(res, 200, longest ? { text: longest.text, length: longest.text.length } : { text: null, length: 0 })
+      }
       if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))
       if (id && req.method === 'PATCH') return json(res, 200, store.setDone(id, (await body(req)).done))
