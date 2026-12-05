@@ -105,3 +105,54 @@ describe('фильтр по выполненным', () => {
     expect(all.map((n) => n.id)).toEqual([first.id, second.id])
   })
 })
+
+describe('самая длинная заметка', () => {
+  let app
+  let url
+  beforeAll(async () => {
+    app = createApp({ apiKey: '' })
+    await new Promise((ok) => app.listen(0, '127.0.0.1', ok))
+    url = `http://127.0.0.1:${app.address().port}`
+  })
+  afterAll(() => new Promise((ok) => app.close(ok)))
+
+  const start = async () => {
+    const fresh = createApp({ apiKey: '' })
+    await new Promise((ok) => fresh.listen(0, '127.0.0.1', ok))
+    return { fresh, at: `http://127.0.0.1:${fresh.address().port}` }
+  }
+  const add = (at, text) => fetch(at + '/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
+
+  it('без заметок отвечает 200 и {text: null, length: 0}', async () => {
+    const r = await fetch(url + '/api/notes/longest')
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-type')).toMatch(/application\/json/)
+    expect(await r.json()).toEqual({ text: null, length: 0 })
+  })
+  it('возвращает текст заметки из 200 знаков и length 200', async () => {
+    const { fresh, at } = await start()
+    try {
+      const long = 'а'.repeat(200)
+      expect((await add(at, 'коротко')).status).toBe(201)
+      expect((await add(at, long)).status).toBe(201)
+      const r = await fetch(at + '/api/notes/longest')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual({ text: long, length: 200 })
+    } finally {
+      await new Promise((ok) => fresh.close(ok))
+    }
+  })
+  it('при равной наибольшей длине возвращает заметку, созданную раньше', async () => {
+    const { fresh, at } = await start()
+    try {
+      expect((await add(at, 'а'.repeat(50))).status).toBe(201)
+      expect((await add(at, 'б'.repeat(50))).status).toBe(201)
+      expect((await add(at, 'в'.repeat(10))).status).toBe(201)
+      const r = await fetch(at + '/api/notes/longest')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual({ text: 'а'.repeat(50), length: 50 })
+    } finally {
+      await new Promise((ok) => fresh.close(ok))
+    }
+  })
+})
