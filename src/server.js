@@ -2,7 +2,7 @@ import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { createStore, ValidationError } from './notes.js'
+import { createStore, checkDue, ValidationError } from './notes.js'
 
 const SRC = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(SRC, '..', 'public')
@@ -30,15 +30,23 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     const id = url.pathname.match(/^\/api\/notes\/(\d+)$/)?.[1]
+    const dueId = url.pathname.match(/^\/api\/notes\/(\d+)\/due$/)?.[1]
     try {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true })
       if (url.pathname === '/api/notes' && req.method === 'GET') {
-        // Фильтр по выполненным: ?done=true — только выполненные, ?done=false — только невыполненные.
-        const done = url.searchParams.get('done')
-        if (done === 'true') return json(res, 200, store.list().filter((n) => n.done === true))
-        if (done === 'false') return json(res, 200, store.list().filter((n) => n.done === false))
-        return json(res, 200, store.list())
+        // Фильтры складываются по «И»: done, label, due_before, due_after.
+        const q = url.searchParams
+        let notes = store.list()
+        // ?done=true — только выполненные, ?done=false — только невыполненные.
+        if (q.get('done') === 'true') notes = notes.filter((n) => n.done === true)
+        if (q.get('done') === 'false') notes = notes.filter((n) => n.done === false)
+        if (q.has('label')) notes = notes.filter((n) => n.labels.includes(q.get('label')))
+        // Сроки сравниваются строго; заметки без срока под эти фильтры не попадают.
+        if (q.has('due_before')) { const d = checkDue(q.get('due_before')); notes = notes.filter((n) => n.due !== null && n.due < d) }
+        if (q.has('due_after')) { const d = checkDue(q.get('due_after')); notes = notes.filter((n) => n.due !== null && n.due > d) }
+        return json(res, 200, notes)
       }
+      if (url.pathname === '/api/labels' && req.method === 'GET') return json(res, 200, store.labels())
       // Счётчик всех заметок: параметры запроса не учитываются.
       if (url.pathname === '/api/notes/count' && req.method === 'GET') return json(res, 200, { count: store.list().length })
       // Самая длинная заметка: при равной длине — созданная раньше (первая в списке).
@@ -47,6 +55,8 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         return json(res, 200, longest ? { text: longest.text, length: longest.text.length } : { text: null, length: 0 })
       }
       if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
+      if (dueId && req.method === 'PATCH') return json(res, 200, store.setDue(dueId, (await body(req)).due))
+      if (dueId && req.method === 'DELETE') return json(res, 200, store.clearDue(dueId))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))
       if (id && req.method === 'PATCH') return json(res, 200, store.setDone(id, (await body(req)).done))
       if (id && req.method === 'DELETE') { store.remove(id); return json(res, 204) }
