@@ -39,6 +39,8 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         if (done === 'false') return json(res, 200, store.list().filter((n) => n.done === false))
         return json(res, 200, store.list())
       }
+      // Счётчик всех заметок: параметры запроса не учитываются.
+      if (url.pathname === '/api/notes/count' && req.method === 'GET') return json(res, 200, { count: store.list().length })
       if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))
       if (id && req.method === 'PATCH') return json(res, 200, store.setDone(id, (await body(req)).done))

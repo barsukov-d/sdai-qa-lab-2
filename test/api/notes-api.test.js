@@ -21,6 +21,17 @@ describe('API заметок', () => {
     const read = await (await fetch(`${base}/api/notes/${created.id}`)).json()
     expect(read).toMatchObject({ id: created.id, text: 'позвонить', priority: 'high' })
   })
+  it('счётчик всех заметок растёт на 1 после создания заметки', async () => {
+    const before = await fetch(base + '/api/notes/count')
+    expect(before.status).toBe(200)
+    expect(before.headers.get('content-type')).toMatch(/^application\/json/)
+    const { count } = await before.json()
+    expect(typeof count).toBe('number')
+    expect((await post('/api/notes', { text: 'посчитать' })).status).toBe(201)
+    const after = await fetch(base + '/api/notes/count')
+    expect(after.status).toBe(200)
+    expect(await after.json()).toEqual({ count: count + 1 })
+  })
   it('пустой текст — отказ 400 с причиной', async () => {
     const r = await post('/api/notes', { text: '' })
     expect(r.status).toBe(400)
