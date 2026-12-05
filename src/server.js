@@ -1,11 +1,14 @@
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createStore, ValidationError } from './notes.js'
 
 const SRC = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(SRC, '..', 'public')
+// Имя и версия сервиса берутся из package.json, чтобы /api/version не правили руками.
+const { name: NAME, version: VERSION } = JSON.parse(readFileSync(path.join(SRC, '..', 'package.json'), 'utf8'))
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' }
 
 const json = (res, code, body) => {
@@ -32,6 +35,7 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
     const id = url.pathname.match(/^\/api\/notes\/(\d+)$/)?.[1]
     try {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true })
+      if (url.pathname === '/api/version' && req.method === 'GET') return json(res, 200, { name: NAME, version: VERSION })
       if (url.pathname === '/api/notes' && req.method === 'GET') {
         // Фильтр по выполненным: ?done=true — только выполненные, ?done=false — только невыполненные.
         const done = url.searchParams.get('done')
