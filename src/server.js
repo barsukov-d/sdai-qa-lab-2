@@ -18,6 +18,7 @@ const csv = (res, code, rows) => {
   res.writeHead(code, { 'content-type': 'text/csv; charset=utf-8' })
   res.end(rows.map((r) => r.map(csvField).join(',')).join('\n') + '\n')
 }
+const words = (text) => text.split(' ').filter(Boolean)
 const body = async (req) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
@@ -54,7 +55,29 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         const longest = store.list().reduce((best, n) => (best && best.text.length >= n.text.length ? best : n), null)
         return json(res, 200, longest ? { text: longest.text, length: longest.text.length } : { text: null, length: 0 })
       }
-      if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
+      // Поиск по подстроке текста без учёта регистра; q не обрезается по краям.
+      if (url.pathname === '/api/notes/search' && req.method === 'GET') {
+        const q = url.searchParams.get('q') ?? ''
+        if (q === '') return json(res, 400, { error: 'Укажите текст для поиска (q)' })
+        if (q.length > 50) return json(res, 400, { error: 'Текст для поиска длиннее 50 знаков' })
+        return json(res, 200, store.list().filter((n) => n.text.toLowerCase().includes(q.toLowerCase())))
+      }
+      // Слово — непустой кусок текста между пробелами; знаки препинания остаются частью слова.
+      if (url.pathname === '/api/notes/words' && req.method === 'GET') {
+        const notes = store.list()
+        return json(res, 200, { words: notes.reduce((sum, n) => sum + words(n.text).length, 0), notes: notes.length })
+      }
+      // Частые слова в нижнем регистре: по убыванию числа, при равенстве по алфавиту.
+      if (url.pathname === '/api/notes/top-words' && req.method === 'GET') {
+        const raw = url.searchParams.get('limit')
+        const limit = raw === null ? 5 : /^\d+$/.test(raw) ? Number(raw) : 0
+        if (limit < 1 || limit > 20) return json(res, 400, { error: 'limit — целое число от 1 до 20' })
+        const counts = new Map()
+        for (const n of store.list()) for (const w of words(n.text.toLowerCase())) counts.set(w, (counts.get(w) ?? 0) + 1)
+        const top = [...counts].map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
+        return json(res, 200, top.slice(0, limit))
+      }
+      if (url.pathname === '/api/notes' && req.method === 'POST')return json(res, 201, store.add(await body(req)))
       if (dueId && req.method === 'PATCH') return json(res, 200, store.setDue(dueId, (await body(req)).due))
       if (dueId && req.method === 'DELETE') return json(res, 200, store.clearDue(dueId))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))

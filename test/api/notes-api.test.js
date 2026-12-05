@@ -406,3 +406,230 @@ describe('метки, срок и статистика', () => {
     } finally { await s.close() }
   })
 })
+
+describe('поиск и подсчёт по словам', () => {
+  const start = async () => {
+    const fresh = createApp({ apiKey: '' })
+    await new Promise((ok) => fresh.listen(0, '127.0.0.1', ok))
+    const at = `http://127.0.0.1:${fresh.address().port}`
+    const send = (method, path, data) =>
+      fetch(at + path, { method, headers: { 'content-type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) })
+    const create = async (text) => {
+      const r = await send('POST', '/api/notes', { text })
+      expect(r.status).toBe(201)
+      return r.json()
+    }
+    const get = (path) => fetch(at + path)
+    const close = () => new Promise((ok) => fresh.close(ok))
+    return { at, send, create, get, close }
+  }
+  const search = (q) => '/api/notes/search?q=' + encodeURIComponent(q)
+  const SEARCH_EMPTY = { error: 'Укажите текст для поиска (q)' }
+  const SEARCH_LONG = { error: 'Текст для поиска длиннее 50 знаков' }
+  const LIMIT_ERROR = { error: 'limit — целое число от 1 до 20' }
+
+  it('[AC-1] поиск по подстроке без учёта регистра, в том числе по части слова', async () => {
+    const s = await start()
+    try {
+      const note = await s.create('Купить Молоко')
+      for (const q of ['молоко', 'МОЛОКО', 'оло']) {
+        const r = await s.get(search(q))
+        expect(r.status).toBe(200)
+        const found = (await r.json()).find((n) => n.id === note.id)
+        expect(found.text).toBe('Купить Молоко')
+      }
+    } finally { await s.close() }
+  })
+
+  it('[AC-2] поиск отдаёт только подходящие заметки целиком, в порядке создания, выполненные тоже', async () => {
+    const s = await start()
+    try {
+      const a = await s.create('молоко и хлеб')
+      await s.create('сыр')
+      const c = await s.create('Молочный коктейль')
+      expect((await s.send('PATCH', `/api/notes/${c.id}`, { done: true })).status).toBe(200)
+      const r = await s.get(search('мол'))
+      expect(r.status).toBe(200)
+      const notes = await r.json()
+      expect(notes.map((n) => n.id)).toEqual([a.id, c.id])
+      for (const n of notes) for (const key of ['id', 'text', 'priority', 'done', 'labels', 'due', 'createdAt']) expect(n).toHaveProperty(key)
+    } finally { await s.close() }
+  })
+
+  it('[AC-3] ничего не найдено — 200 и []', async () => {
+    const s = await start()
+    try {
+      await s.create('сыр')
+      const r = await s.get(search('ананас'))
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual([])
+    } finally { await s.close() }
+  })
+
+  it('[AC-4] поиск без q — 400 с понятной ошибкой', async () => {
+    const s = await start()
+    try {
+      const r = await s.get('/api/notes/search')
+      expect(r.status).toBe(400)
+      expect(await r.json()).toEqual(SEARCH_EMPTY)
+    } finally { await s.close() }
+  })
+
+  it('[AC-5] поиск с пустым q — 400 с той же ошибкой', async () => {
+    const s = await start()
+    try {
+      const r = await s.get('/api/notes/search?q=')
+      expect(r.status).toBe(400)
+      expect(await r.json()).toEqual(SEARCH_EMPTY)
+    } finally { await s.close() }
+  })
+
+  it('[AC-6] q длиннее 50 знаков — 400; ровно 50 знаков допустимо', async () => {
+    const s = await start()
+    try {
+      const long = await s.get(search('а'.repeat(51)))
+      expect(long.status).toBe(400)
+      expect(await long.json()).toEqual(SEARCH_LONG)
+      const edge = await s.get(search('а'.repeat(50)))
+      expect(edge.status).toBe(200)
+      expect(Array.isArray(await edge.json())).toBe(true)
+    } finally { await s.close() }
+  })
+
+  it('[AC-7] GET /api/notes/words — {words, notes} по всем заметкам', async () => {
+    const s = await start()
+    try {
+      await s.create('раз два три')
+      await s.create('четыре')
+      const r = await s.get('/api/notes/words')
+      expect(r.status).toBe(200)
+      expect(r.headers.get('content-type')).toMatch(/application\/json/)
+      expect(await r.json()).toEqual({ words: 4, notes: 2 })
+    } finally { await s.close() }
+  })
+
+  it('[AC-8] слова делятся только пробелами: знаки препинания и дефис не делят слово', async () => {
+    const s = await start()
+    try {
+      await s.create('привет, мир! как-то так')
+      expect(await (await s.get('/api/notes/words')).json()).toEqual({ words: 4, notes: 1 })
+    } finally { await s.close() }
+  })
+
+  it('[AC-9] без заметок /api/notes/words — {words: 0, notes: 0}', async () => {
+    const s = await start()
+    try {
+      const r = await s.get('/api/notes/words')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual({ words: 0, notes: 0 })
+    } finally { await s.close() }
+  })
+
+  it('[AC-10] top-words без limit — 5 элементов {word, count}', async () => {
+    const s = await start()
+    try {
+      await s.create('а б в г д е ж')
+      const r = await s.get('/api/notes/top-words')
+      expect(r.status).toBe(200)
+      const top = await r.json()
+      expect(top).toHaveLength(5)
+      for (const t of top) {
+        expect(Object.keys(t).sort()).toEqual(['count', 'word'])
+        expect(typeof t.word).toBe('string')
+        expect(typeof t.count).toBe('number')
+      }
+    } finally { await s.close() }
+  })
+
+  it('[AC-11] частые слова без учёта регистра, в нижнем регистре', async () => {
+    const s = await start()
+    try {
+      await s.create('Дом дом')
+      await s.create('ДОМ сад')
+      const top = await (await s.get('/api/notes/top-words')).json()
+      expect(top[0]).toEqual({ word: 'дом', count: 3 })
+      expect(top.map((t) => t.word)).not.toContain('Дом')
+      expect(top.map((t) => t.word)).not.toContain('ДОМ')
+    } finally { await s.close() }
+  })
+
+  it('[AC-12] top-words по убыванию числа повторов', async () => {
+    const s = await start()
+    try {
+      await s.create('кот кот кот пёс пёс мышь')
+      expect(await (await s.get('/api/notes/top-words')).json()).toEqual([
+        { word: 'кот', count: 3 },
+        { word: 'пёс', count: 2 },
+        { word: 'мышь', count: 1 },
+      ])
+    } finally { await s.close() }
+  })
+
+  it('[AC-13] при равном числе повторов — по алфавиту', async () => {
+    const s = await start()
+    try {
+      await s.create('яблоко груша банан груша яблоко банан')
+      const top = await (await s.get('/api/notes/top-words')).json()
+      expect(top.map((t) => t.word)).toEqual(['банан', 'груша', 'яблоко'])
+      for (const t of top) expect(t.count).toBe(2)
+    } finally { await s.close() }
+  })
+
+  it('[AC-14] limit=K отдаёт K слов, границы 1 и 20 допустимы; слов меньше K — все', async () => {
+    const s = await start()
+    try {
+      await s.create(Array.from({ length: 25 }, (_, i) => `с${i + 1}`).join(' '))
+      for (const k of [1, 3, 20]) {
+        const r = await s.get(`/api/notes/top-words?limit=${k}`)
+        expect(r.status).toBe(200)
+        expect(await r.json()).toHaveLength(k)
+      }
+    } finally { await s.close() }
+    const few = await start()
+    try {
+      await few.create('а б')
+      const r = await few.get('/api/notes/top-words?limit=10')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toHaveLength(2)
+    } finally { await few.close() }
+  })
+
+  it('[AC-15] limit вне 1–20 — 400', async () => {
+    const s = await start()
+    try {
+      for (const limit of ['0', '21']) {
+        const r = await s.get(`/api/notes/top-words?limit=${limit}`)
+        expect(r.status).toBe(400)
+        expect(await r.json()).toEqual(LIMIT_ERROR)
+      }
+    } finally { await s.close() }
+  })
+
+  it('[AC-16] нечисловой или нецелый limit — 400', async () => {
+    const s = await start()
+    try {
+      for (const limit of ['abc', '2.5', '-1', '']) {
+        const r = await s.get(`/api/notes/top-words?limit=${limit}`)
+        expect(r.status).toBe(400)
+        expect(await r.json()).toEqual(LIMIT_ERROR)
+      }
+    } finally { await s.close() }
+  })
+
+  it('[AC-17] без заметок top-words — 200 и []', async () => {
+    const s = await start()
+    try {
+      const r = await s.get('/api/notes/top-words')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual([])
+    } finally { await s.close() }
+  })
+
+  it('[AC-18] прежние адреса count и longest отвечают 200', async () => {
+    const s = await start()
+    try {
+      expect((await s.get('/api/notes/count')).status).toBe(200)
+      expect((await s.get('/api/notes/longest')).status).toBe(200)
+    } finally { await s.close() }
+  })
+})
