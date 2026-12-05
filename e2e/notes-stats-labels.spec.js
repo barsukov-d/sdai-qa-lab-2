@@ -12,7 +12,9 @@ const start = async () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(note),
     }).then((r) => r.json())
-  return { base, create, close: () => new Promise((resolve) => server.close(resolve)) }
+  // Браузер держит keep-alive соединения открытыми: без closeAllConnections() close() ждёт их до таймаута теста.
+  const close = () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() })
+  return { base, create, close }
 }
 const yesterday = () => new Date(Date.now() - 86400000).toISOString().slice(0, 10)
 
