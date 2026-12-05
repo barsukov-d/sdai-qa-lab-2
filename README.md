@@ -23,7 +23,11 @@
 - Страница: добавить заметку с важностью, отметить сделанной, удалить; счётчик «всего / сделано»;
   отказ с причиной для пустого и слишком длинного текста; надпись «Хранение: сервер / браузер».
 - Заголовок страницы задаётся функцией pageTitle() из src/notes.js
-- API: `GET/POST /api/notes`, `GET/PATCH/DELETE /api/notes/:id`, `GET /api/stats`,
+- API: `GET/POST /api/notes`, `GET/PATCH/DELETE /api/notes/:id`, `PATCH/DELETE /api/notes/:id/due`,
+  `GET /api/labels`, `GET /api/stats` (`{total, done, withDue, overdue, labels}`),
   `GET /api/export` (закрыт ключом из окружения `NOTES_API_KEY`, заголовок `X-Api-Key`).
+- Заметка: необязательные `labels` (до 5 меток по 1–20 знаков, без повторов) и `due` (`YYYY-MM-DD`).
+  Фильтры `GET /api/notes`: `done`, `label`, `due_before`, `due_after` — складываются по «И».
+- Под списком — строка «Всего: N · Выполнено: M · Просрочено: K»; метки заметки показаны значками.
 - Стенд (`.github/workflows/stand.yml`): после вливания в `main` статическая часть выкладывается на
   GitHub Pages. Сервера там нет — заметки хранит браузер, API недоступен.

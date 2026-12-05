@@ -24,7 +24,7 @@ describe('правила заметок', () => {
     const a = store.add({ text: 'раз' })
     store.add({ text: 'два' })
     store.setDone(a.id, true)
-    expect(store.stats()).toEqual({ total: 2, done: 1, open: 1 })
+    expect(store.stats()).toEqual({ total: 2, done: 1, withDue: 0, overdue: 0, labels: 0 })
   })
   it('заголовок вкладки — «Мои заметки — полигон»', () => {
     expect(pageTitle()).toBe('Мои заметки — полигон')
