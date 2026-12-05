@@ -77,7 +77,7 @@ export function createApp({ apiKey = process.env.NOTES_API_KEY ?? '' } = {}) {
         const top = [...counts].map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
         return json(res, 200, top.slice(0, limit))
       }
-      if (url.pathname === '/api/notes' && req.method === 'POST')return json(res, 201, store.add(await body(req)))
+      if (url.pathname === '/api/notes' && req.method === 'POST') return json(res, 201, store.add(await body(req)))
       if (dueId && req.method === 'PATCH') return json(res, 200, store.setDue(dueId, (await body(req)).due))
       if (dueId && req.method === 'DELETE') return json(res, 200, store.clearDue(dueId))
       if (id && req.method === 'GET') return json(res, 200, store.get(id))
