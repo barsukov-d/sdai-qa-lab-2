@@ -117,3 +117,17 @@ test('под формой видна строка «Подсказка: важн
   await expect(page.locator('#list li')).not.toHaveCount(0)
   await expectBelowForm()
 })
+
+test('под списком строка «Всего заметок: N», после добавления N растёт на 1', async ({ page }) => {
+  await page.goto('./')
+  const total = page.locator('#total')
+  await expect(total).toBeVisible()
+  await expect(page.locator('#list ~ #total')).toHaveCount(1)
+  await expect(total).toHaveText(/^Всего заметок: \d+$/)
+  // Ждём первой отрисовки списка, чтобы прочитать настоящее число.
+  await page.waitForLoadState('networkidle')
+  const n = Number((await total.textContent()).match(/\d+$/)[0])
+  await page.getByLabel('Текст заметки').fill(`счётчик ${Date.now()}`)
+  await page.getByRole('button', { name: 'Добавить' }).click()
+  await expect(total).toHaveText(`Всего заметок: ${n + 1}`)
+})
