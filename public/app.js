@@ -9,6 +9,7 @@ document.title = pageTitle()
 const server = {
   name: 'сервер',
   async list() { return (await fetch('/api/notes')).json() },
+  async stats() { return (await fetch('/api/stats')).json() },
   async add(note) {
     const r = await fetch('/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(note) })
     const data = await r.json()
@@ -23,6 +24,8 @@ const write = (notes) => localStorage.setItem(KEY, JSON.stringify(notes))
 const browser = {
   name: 'браузер',
   async list() { return read() },
+  // Сроков в браузере нет — просроченных заметок там не бывает.
+  async stats() { const notes = read(); return { total: notes.length, done: notes.filter((n) => n.done).length, overdue: 0 } },
   async add({ text, priority }) {
     const value = text.trim()
     if (!value) throw new Error('Текст заметки не может быть пустым')
@@ -52,11 +55,11 @@ const error = document.getElementById('error')
 
 async function render() {
   const store = await ready
-  const notes = await store.list()
+  const [notes, stats] = await Promise.all([store.list(), store.stats()])
   list.innerHTML = ''
   document.getElementById('empty').hidden = notes.length > 0
-  const done = notes.filter((n) => n.done).length
-  document.getElementById('stats').textContent = notes.length ? `Всего: ${notes.length}, сделано: ${done}` : ''
+  document.getElementById('stats').textContent = `Всего: ${stats.total} · Выполнено: ${stats.done} · Просрочено: ${stats.overdue}`
+  document.getElementById('total').textContent = `Всего заметок: ${notes.length}`
   document.getElementById('remaining').textContent = `Осталось: ${notes.filter((n) => n.done !== true).length}`
   document.getElementById('important').textContent = `Важных: ${notes.filter((n) => n.priority === 'high').length}`
   for (const n of notes) {
@@ -67,10 +70,11 @@ async function render() {
     box.addEventListener('change', async () => { await store.setDone(n.id, box.checked); render() })
     const text = Object.assign(document.createElement('span'), { className: 'text', textContent: n.text })
     const badge = Object.assign(document.createElement('span'), { className: `badge ${n.priority}`, textContent: LABEL[n.priority] ?? n.priority })
+    const labels = (n.labels ?? []).map((l) => Object.assign(document.createElement('span'), { className: 'label', textContent: l }))
     const del = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Удалить' })
     del.setAttribute('aria-label', `Удалить: ${n.text}`)
     del.addEventListener('click', async () => { await store.remove(n.id); render() })
-    li.append(box, text, badge, del)
+    li.append(box, text, badge, ...labels, del)
     list.append(li)
   }
 }

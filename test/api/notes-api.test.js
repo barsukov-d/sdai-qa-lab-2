@@ -21,6 +21,17 @@ describe('API заметок', () => {
     const read = await (await fetch(`${base}/api/notes/${created.id}`)).json()
     expect(read).toMatchObject({ id: created.id, text: 'позвонить', priority: 'high' })
   })
+  it('счётчик всех заметок растёт на 1 после создания заметки', async () => {
+    const before = await fetch(base + '/api/notes/count')
+    expect(before.status).toBe(200)
+    expect(before.headers.get('content-type')).toMatch(/^application\/json/)
+    const { count } = await before.json()
+    expect(typeof count).toBe('number')
+    expect((await post('/api/notes', { text: 'посчитать' })).status).toBe(201)
+    const after = await fetch(base + '/api/notes/count')
+    expect(after.status).toBe(200)
+    expect(await after.json()).toEqual({ count: count + 1 })
+  })
   it('пустой текст — отказ 400 с причиной', async () => {
     const r = await post('/api/notes', { text: '' })
     expect(r.status).toBe(400)
@@ -92,5 +103,306 @@ describe('фильтр по выполненным', () => {
 
     const all = await (await fetch(url + '/api/notes')).json()
     expect(all.map((n) => n.id)).toEqual([first.id, second.id])
+  })
+})
+
+describe('самая длинная заметка', () => {
+  let app
+  let url
+  beforeAll(async () => {
+    app = createApp({ apiKey: '' })
+    await new Promise((ok) => app.listen(0, '127.0.0.1', ok))
+    url = `http://127.0.0.1:${app.address().port}`
+  })
+  afterAll(() => new Promise((ok) => app.close(ok)))
+
+  const start = async () => {
+    const fresh = createApp({ apiKey: '' })
+    await new Promise((ok) => fresh.listen(0, '127.0.0.1', ok))
+    return { fresh, at: `http://127.0.0.1:${fresh.address().port}` }
+  }
+  const add = (at, text) => fetch(at + '/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
+
+  it('без заметок отвечает 200 и {text: null, length: 0}', async () => {
+    const r = await fetch(url + '/api/notes/longest')
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-type')).toMatch(/application\/json/)
+    expect(await r.json()).toEqual({ text: null, length: 0 })
+  })
+  it('возвращает текст заметки из 200 знаков и length 200', async () => {
+    const { fresh, at } = await start()
+    try {
+      const long = 'а'.repeat(200)
+      expect((await add(at, 'коротко')).status).toBe(201)
+      expect((await add(at, long)).status).toBe(201)
+      const r = await fetch(at + '/api/notes/longest')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual({ text: long, length: 200 })
+    } finally {
+      await new Promise((ok) => fresh.close(ok))
+    }
+  })
+  it('при равной наибольшей длине возвращает заметку, созданную раньше', async () => {
+    const { fresh, at } = await start()
+    try {
+      expect((await add(at, 'а'.repeat(50))).status).toBe(201)
+      expect((await add(at, 'б'.repeat(50))).status).toBe(201)
+      expect((await add(at, 'в'.repeat(10))).status).toBe(201)
+      const r = await fetch(at + '/api/notes/longest')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual({ text: 'а'.repeat(50), length: 50 })
+    } finally {
+      await new Promise((ok) => fresh.close(ok))
+    }
+  })
+})
+
+describe('метки, срок и статистика', () => {
+  const start = async () => {
+    const fresh = createApp({ apiKey: '' })
+    await new Promise((ok) => fresh.listen(0, '127.0.0.1', ok))
+    const at = `http://127.0.0.1:${fresh.address().port}`
+    const send = (method, path, data) =>
+      fetch(at + path, { method, headers: { 'content-type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) })
+    const create = async (note) => {
+      const r = await send('POST', '/api/notes', note)
+      expect(r.status).toBe(201)
+      return r.json()
+    }
+    const get = async (path) => (await fetch(at + path)).json()
+    const close = () => new Promise((ok) => fresh.close(ok))
+    return { at, send, create, get, close }
+  }
+  // Дата UTC со сдвигом от сегодняшней на days дней.
+  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
+  const DUE_ERROR = 'Срок — дата в формате YYYY-MM-DD'
+
+  it('[AC-1] заметка с метками сохраняет их; GET по id отдаёт те же метки', async () => {
+    const s = await start()
+    try {
+      const r = await s.send('POST', '/api/notes', { text: 'x', labels: ['дом', 'срочно'] })
+      expect(r.status).toBe(201)
+      const created = await r.json()
+      expect(created.labels).toEqual(['дом', 'срочно'])
+      expect((await s.get(`/api/notes/${created.id}`)).labels).toEqual(['дом', 'срочно'])
+    } finally { await s.close() }
+  })
+
+  it('[AC-2] заметка без меток и срока — labels [] и due null', async () => {
+    const s = await start()
+    try {
+      const created = await s.create({ text: 'x' })
+      expect(created.labels).toEqual([])
+      expect(created.due).toBe(null)
+    } finally { await s.close() }
+  })
+
+  it('[AC-3] метки не массив или не строки — 400 «Метки — массив строк», заметка не создаётся', async () => {
+    const s = await start()
+    try {
+      const { count } = await s.get('/api/notes/count')
+      for (const labels of ['дом', [1]]) {
+        const r = await s.send('POST', '/api/notes', { text: 'x', labels })
+        expect(r.status).toBe(400)
+        expect((await r.json()).error).toBe('Метки — массив строк')
+      }
+      expect(await s.get('/api/notes/count')).toEqual({ count })
+    } finally { await s.close() }
+  })
+
+  it('[AC-4] 6 меток — 400 «Не больше 5 меток», 5 меток — 201', async () => {
+    const s = await start()
+    try {
+      const r = await s.send('POST', '/api/notes', { text: 'x', labels: ['a', 'b', 'c', 'd', 'e', 'f'] })
+      expect(r.status).toBe(400)
+      expect((await r.json()).error).toBe('Не больше 5 меток')
+      expect((await s.send('POST', '/api/notes', { text: 'x', labels: ['a', 'b', 'c', 'd', 'e'] })).status).toBe(201)
+    } finally { await s.close() }
+  })
+
+  it('[AC-5] метка из 0 или 21 знака — 400 «Метка — от 1 до 20 знаков», из 1 и 20 — принимается', async () => {
+    const s = await start()
+    try {
+      for (const labels of [[''], ['а'.repeat(21)]]) {
+        const r = await s.send('POST', '/api/notes', { text: 'x', labels })
+        expect(r.status).toBe(400)
+        expect((await r.json()).error).toBe('Метка — от 1 до 20 знаков')
+      }
+      expect((await s.send('POST', '/api/notes', { text: 'x', labels: ['а', 'б'.repeat(20)] })).status).toBe(201)
+    } finally { await s.close() }
+  })
+
+  it('[AC-6] повторяющиеся метки — 400 «Метки не должны повторяться»', async () => {
+    const s = await start()
+    try {
+      const r = await s.send('POST', '/api/notes', { text: 'x', labels: ['дом', 'дом'] })
+      expect(r.status).toBe(400)
+      expect((await r.json()).error).toBe('Метки не должны повторяться')
+    } finally { await s.close() }
+  })
+
+  it('[AC-7] ?label=X отдаёт только заметки с этой меткой; неизвестная метка — []', async () => {
+    const s = await start()
+    try {
+      const a = await s.create({ text: 'A', labels: ['дом'] })
+      await s.create({ text: 'B', labels: ['работа'] })
+      const c = await s.create({ text: 'C', labels: ['дом', 'работа'] })
+      const r = await fetch(s.at + '/api/notes?label=' + encodeURIComponent('дом'))
+      expect(r.status).toBe(200)
+      expect((await r.json()).map((n) => n.id)).toEqual([a.id, c.id])
+      const none = await fetch(s.at + '/api/notes?label=' + encodeURIComponent('нет'))
+      expect(none.status).toBe(200)
+      expect(await none.json()).toEqual([])
+    } finally { await s.close() }
+  })
+
+  it('[AC-8] GET /api/labels — метки с числом заметок по убыванию числа, при равенстве по алфавиту', async () => {
+    const s = await start()
+    try {
+      const empty = await fetch(s.at + '/api/labels')
+      expect(empty.status).toBe(200)
+      expect(await empty.json()).toEqual([])
+      await s.create({ text: '1', labels: ['дом'] })
+      await s.create({ text: '2', labels: ['дом', 'работа'] })
+      await s.create({ text: '3', labels: ['дом', 'авто'] })
+      await s.create({ text: '4', labels: ['работа'] })
+      expect(await s.get('/api/labels')).toEqual([
+        { label: 'дом', count: 3 },
+        { label: 'работа', count: 2 },
+        { label: 'авто', count: 1 },
+      ])
+    } finally { await s.close() }
+  })
+
+  it('[AC-9] заметка со сроком сохраняет его; GET по id отдаёт тот же срок', async () => {
+    const s = await start()
+    try {
+      const r = await s.send('POST', '/api/notes', { text: 'x', due: '2026-12-31' })
+      expect(r.status).toBe(201)
+      const created = await r.json()
+      expect(created.due).toBe('2026-12-31')
+      expect((await s.get(`/api/notes/${created.id}`)).due).toBe('2026-12-31')
+    } finally { await s.close() }
+  })
+
+  it('[AC-10] неверный срок — 400 с текстом про формат, заметка не создаётся', async () => {
+    const s = await start()
+    try {
+      const { count } = await s.get('/api/notes/count')
+      for (const due of ['31.12.2026', '2026-2-1', '2026-02-30', 20261231]) {
+        const r = await s.send('POST', '/api/notes', { text: 'x', due })
+        expect(r.status).toBe(400)
+        expect((await r.json()).error).toBe(DUE_ERROR)
+      }
+      expect(await s.get('/api/notes/count')).toEqual({ count })
+    } finally { await s.close() }
+  })
+
+  const seedDue = async (s) => ({
+    jan10: await s.create({ text: '10', due: '2026-01-10' }),
+    jan20: await s.create({ text: '20', due: '2026-01-20' }),
+    jan30: await s.create({ text: '30', due: '2026-01-30' }),
+    none: await s.create({ text: 'без срока' }),
+  })
+
+  it('[AC-11] ?due_before=D — только заметки со сроком строго раньше D, без срока не попадают', async () => {
+    const s = await start()
+    try {
+      const { jan10 } = await seedDue(s)
+      const r = await fetch(s.at + '/api/notes?due_before=2026-01-20')
+      expect(r.status).toBe(200)
+      expect((await r.json()).map((n) => n.id)).toEqual([jan10.id])
+    } finally { await s.close() }
+  })
+
+  it('[AC-12] ?due_after=D — только заметки со сроком строго позже D, без срока не попадают', async () => {
+    const s = await start()
+    try {
+      const { jan30 } = await seedDue(s)
+      const r = await fetch(s.at + '/api/notes?due_after=2026-01-20')
+      expect(r.status).toBe(200)
+      expect((await r.json()).map((n) => n.id)).toEqual([jan30.id])
+    } finally { await s.close() }
+  })
+
+  it('[AC-13] неверная дата в due_before или due_after — 400 с текстом про формат', async () => {
+    const s = await start()
+    try {
+      for (const q of ['due_before=' + encodeURIComponent('завтра'), 'due_after=2026-13-01']) {
+        const r = await fetch(s.at + '/api/notes?' + q)
+        expect(r.status).toBe(400)
+        expect((await r.json()).error).toBe(DUE_ERROR)
+      }
+    } finally { await s.close() }
+  })
+
+  it('[AC-14] PATCH /api/notes/:id/due меняет срок; неверная дата — 400, нет заметки — 404', async () => {
+    const s = await start()
+    try {
+      const note = await s.create({ text: 'x', due: '2026-12-31' })
+      const r = await s.send('PATCH', `/api/notes/${note.id}/due`, { due: '2027-01-15' })
+      expect(r.status).toBe(200)
+      expect((await r.json()).due).toBe('2027-01-15')
+      expect((await s.get(`/api/notes/${note.id}`)).due).toBe('2027-01-15')
+      const bad = await s.send('PATCH', `/api/notes/${note.id}/due`, { due: '15.01.2027' })
+      expect(bad.status).toBe(400)
+      expect((await bad.json()).error).toBe(DUE_ERROR)
+      expect((await s.get(`/api/notes/${note.id}`)).due).toBe('2027-01-15')
+      expect((await s.send('PATCH', '/api/notes/99999/due', { due: '2027-01-15' })).status).toBe(404)
+    } finally { await s.close() }
+  })
+
+  it('[AC-15] DELETE /api/notes/:id/due снимает срок; нет заметки — 404', async () => {
+    const s = await start()
+    try {
+      const note = await s.create({ text: 'x', due: '2026-12-31' })
+      const r = await s.send('DELETE', `/api/notes/${note.id}/due`)
+      expect(r.status).toBe(200)
+      expect((await r.json()).due).toBe(null)
+      expect((await s.get(`/api/notes/${note.id}`)).due).toBe(null)
+      expect((await s.send('DELETE', '/api/notes/99999/due')).status).toBe(404)
+    } finally { await s.close() }
+  })
+
+  it('[AC-16] GET /api/stats — ровно {total, done, withDue, overdue, labels} с верными значениями', async () => {
+    const s = await start()
+    try {
+      await s.create({ text: 'A', labels: ['дом'], due: day(-1) })
+      await s.create({ text: 'B', labels: ['дом', 'работа'], due: day(1) })
+      const c = await s.create({ text: 'C' })
+      const d = await s.create({ text: 'D', labels: ['авто'], due: day(-2) })
+      for (const n of [c, d]) expect((await s.send('PATCH', `/api/notes/${n.id}`, { done: true })).status).toBe(200)
+      const r = await fetch(s.at + '/api/stats')
+      expect(r.status).toBe(200)
+      expect(await r.json()).toEqual({ total: 4, done: 2, withDue: 3, overdue: 1, labels: 3 })
+    } finally { await s.close() }
+  })
+
+  it('[AC-17] overdue — только невыполненные со сроком строго раньше сегодня (UTC)', async () => {
+    const s = await start()
+    try {
+      await s.create({ text: 'сегодня', due: day(0) })
+      const past = await s.create({ text: 'вчера, выполнена', due: day(-1) })
+      await s.send('PATCH', `/api/notes/${past.id}`, { done: true })
+      expect((await s.get('/api/stats')).overdue).toBe(0)
+      await s.create({ text: 'вчера', due: day(-1) })
+      expect((await s.get('/api/stats')).overdue).toBe(1)
+    } finally { await s.close() }
+  })
+
+  it('[AC-18] label, due_after, due_before и done работают вместе по «И»', async () => {
+    const s = await start()
+    try {
+      const a = await s.create({ text: 'A', labels: ['дом'], due: '2026-01-15' })
+      const b = await s.create({ text: 'B', labels: ['дом'], due: '2026-01-15' })
+      await s.send('PATCH', `/api/notes/${b.id}`, { done: true })
+      await s.create({ text: 'C', labels: ['работа'], due: '2026-01-15' })
+      await s.create({ text: 'D', labels: ['дом'], due: '2026-02-15' })
+      await s.create({ text: 'E', labels: ['дом'] })
+      const q = `label=${encodeURIComponent('дом')}&due_after=2026-01-01&due_before=2026-02-01&done=false`
+      const r = await fetch(s.at + '/api/notes?' + q)
+      expect(r.status).toBe(200)
+      expect((await r.json()).map((n) => n.id)).toEqual([a.id])
+    } finally { await s.close() }
   })
 })
