@@ -35,6 +35,19 @@
 <p id="stats" aria-live="polite"></p>
 <p id="empty">Пока пусто — добавьте первую заметку</p>
 <p id="remaining" aria-live="polite"></p>
+<div id="controls" class="controls">
+  <label for="search">Поиск</label>
+  <input id="search" type="search" autocomplete="off">
+  <label for="sort">Сортировка</label>
+  <select id="sort">
+    <option value="created-desc" selected>Сначала новые</option>
+    <option value="created-asc">Сначала старые</option>
+    <option value="updated-desc">Недавно изменённые</option>
+    <option value="text-asc">По алфавиту</option>
+  </select>
+  <label><input id="show-archive" type="checkbox"> Показать архив</label>
+</div>
+<p id="not-found" hidden>Ничего не найдено</p>
 <ul id="list" aria-label="Список заметок"></ul>
 <p id="data-note" class="hint">Данные учебные</p>
 <p id="total" aria-live="polite">Всего заметок: 0</p>
