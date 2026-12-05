@@ -61,6 +61,7 @@ async function render() {
   document.getElementById('stats').textContent = `Всего: ${stats.total} · Выполнено: ${stats.done} · Просрочено: ${stats.overdue}`
   document.getElementById('total').textContent = `Всего заметок: ${notes.length}`
   document.getElementById('remaining').textContent = `Осталось: ${notes.filter((n) => n.done !== true).length}`
+  document.getElementById('important').textContent = `Важных: ${notes.filter((n) => n.priority === 'high').length}`
   for (const n of notes) {
     const li = document.createElement('li')
     if (n.done) li.className = 'done'
